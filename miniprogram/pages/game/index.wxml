@@ -1,0 +1,331 @@
+<view wx:if="{{!room}}" class="home" bindtouchstart="activateAudio">
+  <view class="hero">
+    <image class="scene" src="/assets/portrait.webp" mode="aspectFill" webp="{{true}}" />
+    <image class="logo" src="/assets/logo.webp" mode="aspectFit" webp="{{true}}" aria-label="潮汐大亨" />
+  </view>
+  <view class="paper setup">
+    <view class="row tabs">
+      <button class="fill {{!joining ? 'chosen' : ''}}" data-mode="create" bindtap="changeMode">创建房间</button>
+      <button class="fill {{joining ? 'chosen' : ''}}" data-mode="join" bindtap="changeMode">加入房间</button>
+    </view>
+    <view class="row field">
+      <text>昵称</text>
+      <input class="fill" value="{{name}}" bindinput="editName" maxlength="10" placeholder="输入昵称" />
+    </view>
+    <view class="between faces">
+      <button wx:for="{{faces}}" wx:key="index" class="face {{avatar === item.index ? 'selected' : ''}}" data-index="{{item.index}}" bindtap="chooseAvatar" aria-label="{{item.name}}">
+        <image class="portrait" src="{{item.image}}" />
+      </button>
+    </view>
+    <view wx:if="{{joining}}" class="row field">
+      <text>房间号</text>
+      <input class="fill" type="number" value="{{code}}" bindinput="editCode" placeholder="六位数字" maxlength="6" bindconfirm="enter" />
+    </view>
+    <button class="primary big" bindtap="enter" loading="{{busy}}" disabled="{{busy}}">{{joining ? '加入房间' : '创建联机房间'}}</button>
+    <button wx:if="{{savedCode}}" class="secondary resume" bindtap="resume" disabled="{{busy}}">继续游戏 · {{savedCode}}</button>
+    <view class="row links">
+      <button class="quiet" data-sheet="audio" bindtap="openSheet">♪ 声音</button>
+      <view class="separator"></view>
+      <button class="quiet" data-sheet="help" bindtap="openSheet">游戏规则</button>
+      <view class="separator"></view>
+      <button class="quiet" disabled="{{busy}}" data-sheet="server" bindtap="openSheet">服务器设置</button>
+    </view>
+  </view>
+</view>
+
+<view wx:else class="ocean" bindtouchstart="activateAudio">
+  <view wx:if="{{offline}}" class="notice" bindtap="retry">连接中断，正在重连 · 点此重试</view>
+  <view class="between topbar">
+    <button class="nav" bindtap="leave" disabled="{{busy}}">离开</button>
+    <view>{{room.map}} · {{room.phase === 'playing' ? room.roundTitle : '联机房间'}}</view>
+    <view class="row"><button class="nav music" data-sheet="audio" bindtap="openSheet" aria-label="声音设置">{{sound.music ? '♫' : '静'}}</button><button class="nav" data-sheet="help" bindtap="openSheet">规则</button></view>
+  </view>
+
+  <block wx:if="{{room.phase === 'lobby'}}">
+    <view class="paper lobby">
+      <view class="between">
+        <view bindtap="copyCode">
+          <view class="muted">房间号 · 点击复制</view>
+          <view class="code">{{room.code}}</view>
+        </view>
+        <button class="secondary" open-type="share">邀请好友</button>
+      </view>
+      <view class="between round-row">
+        <text>比赛轮数</text>
+        <view class="row" wx:if="{{room.host}}">
+          <button wx:for="{{roundOptions}}" wx:key="*this" class="round {{room.maxRounds === item ? 'chosen' : ''}}" data-value="{{item}}" bindtap="rounds" disabled="{{busy}}">{{item === 0 ? '无限' : item}}</button>
+        </view>
+        <text wx:else>{{room.roundLimit}}</text>
+      </view>
+      <view wx:if="{{room.unlimited}}" class="muted teal">无限模式下，同队还有一人未破产就能继续比赛，最后剩下的队伍获胜。</view>
+      <view class="between">
+        <view class="heading">队员 {{room.players.length}} / 6</view>
+        <button class="quiet teal" data-sheet="avatar" bindtap="openSheet">换角色</button>
+      </view>
+      <view wx:for="{{room.players}}" wx:key="id" class="row seat">
+        <image class="portrait" src="{{item.image}}" />
+        <view class="fill person">
+          <view class="truncate">{{item.mine ? '我 · ' : ''}}{{item.name}}</view>
+          <view class="muted {{item.ready && item.online ? 'teal' : ''}}">{{item.status}}</view>
+        </view>
+        <picker mode="selector" range="{{teams}}" value="{{item.team - 1}}" disabled="{{busy || (!room.host && !item.mine)}}" data-id="{{item.id}}" bindchange="pickTeam">
+          <view class="row team">
+            <view class="dot" style="background:{{item.color}}"></view>
+            {{item.team}} 队{{room.host || item.mine ? ' ▾' : ''}}
+          </view>
+        </picker>
+        <button wx:if="{{room.host && !item.mine}}" class="remove" data-id="{{item.id}}" data-name="{{item.name}}" bindtap="kick" disabled="{{busy}}" aria-label="移出房间">×</button>
+      </view>
+      <button wx:if="{{room.host && room.players.length !== 6}}" class="add" bindtap="action" data-type="addBot" disabled="{{busy}}">＋ 添加机器人</button>
+      <view class="muted hint">{{room.waiting || '全员准备完毕，可开始游戏'}}</view>
+      <button wx:if="{{room.host}}" class="primary big" data-type="start" bindtap="action" disabled="{{busy || !!room.waiting}}">开始游戏</button>
+      <button wx:else class="{{room.self.ready ? 'secondary' : 'primary'}} big" bindtap="ready" disabled="{{busy}}">{{room.self.ready ? '取消准备' : '准备'}}</button>
+    </view>
+  </block>
+
+  <block wx:elif="{{room.phase === 'playing'}}">
+    <view class="roster">
+      <view wx:for="{{room.players}}" wx:key="id" class="row player {{item.active ? 'active' : ''}} {{item.out ? 'out' : ''}}" data-sheet="player" data-index="{{index}}" bindtap="openSheet">
+        <image class="portrait" src="{{item.image}}" style="border-color:{{item.color}}" />
+        <view class="fill">
+          <view class="truncate">{{item.mine ? '我' : item.name}}{{item.shield ? ' · 盾' : ''}}{{item.anchored ? ' · 锚' : ''}}</view>
+          <view class="balance">{{item.out ? '破产' : item.balance}}</view>
+        </view>
+      </view>
+    </view>
+
+    <view class="between turn">
+      <image class="portrait" src="{{room.active.image}}" />
+      <view class="truncate fill">{{room.self.active ? '你的回合' : room.active.name + ' 的回合'}}</view>
+      <text class="timer {{seconds <= 5 ? 'urgent' : ''}}">{{seconds}}s</text>
+      <button wx:if="{{world}}" class="camera" bindtap="rotate" disabled="{{moving}}" aria-label="旋转视角">↻ 转向</button>
+      <button class="camera" bindtap="toggleMap" disabled="{{moving}}">{{world ? '平面' : '3D'}}</button>
+    </view>
+    <view wx:if="{{world}}" class="harbour">
+      <canvas id="harbour" type="webgl" class="sea" binderror="flatMap" />
+      <view wx:for="{{labels}}" wx:key="id" class="lot" style="left:{{item.x}}%;top:{{item.y}}%" data-sheet="tile" data-index="{{item.id}}" bindtap="openSheet" aria-label="{{room.tiles[item.id].name}}">
+        <view wx:if="{{room.tiles[item.id].barrierTeam}}" class="barrier">浮标 {{room.tiles[item.id].barrierTeam}}</view>
+        <text class="tag {{room.tiles[item.id].large ? 'premium' : ''}} {{room.tiles[item.id].current ? 'here' : ''}}" style="{{room.tiles[item.id].color ? 'background:' + room.tiles[item.id].color : ''}}">{{room.tiles[item.id].priceTag}}</text>
+      </view>
+      <view wx:if="{{moving}}" class="dice-overlay"><template is="dice" data="{{room:room, moving:moving}}" /></view>
+    </view>
+    <view wx:else class="board">
+      <view class="lagoon">
+        <image class="island" src="/assets/island.webp" mode="aspectFill" webp="{{true}}" />
+        <template wx:if="{{moving}}" is="dice" data="{{room:room, moving:moving}}" />
+      </view>
+      <view wx:for="{{room.tiles}}" wx:key="id" class="cell" style="top:{{item.top}}%;left:{{item.left}}%" data-sheet="tile" data-index="{{index}}" bindtap="openSheet">
+        <view class="tile {{item.type}} {{item.size}} {{item.current ? 'current' : ''}} {{item.count ? 'occupied' : ''}}" style="{{item.color ? 'border-bottom-color:' + item.color : ''}}">
+          <view wx:if="{{item.count <= 3}}" class="tile-name">{{item.label}}</view>
+          <view wx:if="{{!item.count && item.value}}" class="tile-value">{{item.value}}</view>
+          <view wx:if="{{item.barrierTeam}}" class="barrier">浮标 {{item.barrierTeam}}</view>
+        </view>
+      </view>
+      <image wx:for="{{pieces}}" wx:key="id" class="piece" src="{{item.image}}" style="top:{{item.top}}%;left:{{item.left}}%;width:{{item.size}}%;height:{{item.size}}%;border-color:{{item.color}}" />
+    </view>
+
+    <view class="paper controls">
+      <view class="between">
+        <view class="row fill" data-sheet="tile" data-index="{{room.spot.id}}" bindtap="openSheet">
+          <template wx:if="{{room.spot.size}}" is="icon" data="{{image:room.spot.sprite}}" />
+          <view class="fill">
+            <view class="spot">{{room.spot.name}} <text>{{room.spot.property}} {{room.spot.stars}}</text></view>
+            <view class="muted truncate">{{room.step === 'end' && !room.canRebuild ? room.logs[0].text : room.spot.detail}}</view>
+          </view>
+        </view>
+        <view wx:if="{{room.dice}}" class="result-roll">{{room.dice === room.steps ? room.dice + ' 点' : room.dice + ' 点 · 走 ' + room.steps + ' 格'}}</view>
+        <view wx:elif="{{room.played}}" class="result-roll">{{room.played}}</view>
+      </view>
+      <view class="row buttons" wx:if="{{room.self.active && !moving}}">
+        <button wx:if="{{room.step === 'roll'}}" class="primary fill" data-type="roll" data-turn="{{room.turn}}" bindtap="action" disabled="{{busy || offline}}">{{room.played === '快艇卡' ? '掷双骰' : '掷骰子'}}</button>
+        <block wx:else>
+          <button wx:if="{{room.step === 'buy' && room.spot.large}}" class="primary fill" data-sheet="plans" bindtap="openSheet" disabled="{{busy || offline}}">选建项目 · {{room.buyCost}}</button>
+          <button wx:elif="{{room.step === 'buy'}}" class="primary fill" data-type="buy" data-turn="{{room.turn}}" bindtap="action" disabled="{{busy || offline}}">购地 · {{room.buyCost}}</button>
+          <button wx:elif="{{room.step === 'upgrade'}}" class="primary fill" data-type="upgrade" data-turn="{{room.turn}}" bindtap="action" disabled="{{busy || offline}}">升级 · {{room.upgradeCost}}</button>
+          <button wx:if="{{room.canRebuild}}" class="secondary" data-sheet="rebuild" bindtap="openSheet" disabled="{{busy || offline}}">改建 · {{room.spot.rebuild}}</button>
+          <button wx:if="{{room.shopOpen}}" class="secondary fill" data-sheet="shop" bindtap="openSheet" disabled="{{busy || offline}}">道具商店</button>
+          <button data-type="end" class="{{room.step === 'end' && !room.shopOpen && !room.canRebuild ? 'primary fill' : ''}}" data-turn="{{room.turn}}" bindtap="action" disabled="{{busy || offline}}">{{room.step === 'end' ? '结束回合' : '放弃'}}</button>
+        </block>
+      </view>
+      <view wx:else class="waiting">{{moving ? '正在前进…' : room.stepLabel}}</view>
+    </view>
+    <view class="paper console">
+      <view class="between">
+        <view class="heading">手牌 {{room.hand.length}} / 5</view>
+        <button class="quiet teal" data-sheet="scores" bindtap="openSheet">{{room.unlimited ? '剩余 ' + room.teamsInPlay + ' 队' : '队伍资产'}} ›</button>
+      </view>
+      <view wx:if="{{room.hand.length}}" class="row hand">
+        <button wx:for="{{room.hand}}" wx:key="index" class="card {{item.available ? 'enabled' : ''}}" data-sheet="hand" data-index="{{index}}" bindtap="openSheet">
+          <template is="icon" data="{{image:item.sprite}}" />
+          <view>{{item.name}}</view>
+        </button>
+      </view>
+      <view wx:else class="muted">{{room.self.out ? '已破产，可继续观战。' : '经过起点或到达补给站可以补牌。'}}</view>
+      <view class="between">
+        <text class="heading">航海日志</text>
+        <button class="quiet teal" data-sheet="logs" bindtap="openSheet">查看全部 ›</button>
+      </view>
+      <block wx:for="{{room.logs}}" wx:key="id">
+        <view wx:if="{{index < 3}}" class="log">{{item.text}}</view>
+      </block>
+    </view>
+    <view class="hint muted">房间 {{room.code}} · 点选地块或玩家查看详情</view>
+  </block>
+
+  <view wx:else class="paper lobby result">
+    <view class="muted">比赛结束 · 第 {{room.round}} 轮{{room.unlimited ? ' · 无限模式' : ''}}</view>
+    <view class="winners">{{room.winners}} 获胜</view>
+    <template is="ranking" data="{{scores: room.scores, unlimited:room.unlimited}}" />
+    <button wx:if="{{room.host}}" class="primary big" data-type="rematch" bindtap="action" disabled="{{busy}}">再来一局</button>
+    <view wx:else class="muted hint">等待房主重新开放房间</view>
+    <button class="quiet" data-sheet="logs" bindtap="openSheet">查看航海日志</button>
+  </view>
+</view>
+
+<template name="dice">
+  <view class="row dice rolling">
+    <view wx:for="{{room.diceFaces}}" wx:key="id" class="die">
+      <view wx:for="{{item.pips}}" wx:for-item="pip" wx:key="*this" class="pip pip-{{pip}}"></view>
+    </view>
+    <text>{{room.dice}} 点</text>
+  </view>
+</template>
+
+<template name="icon">
+  <view class="sprite">
+    <image src="/assets/items.webp" webp="{{true}}" style="left:{{image.left}}%;top:{{image.top}}%" />
+  </view>
+</template>
+
+<template name="ranking">
+  <view wx:for="{{scores}}" wx:key="team" class="row score">
+    <view class="dot" style="background:{{item.color}}"></view>
+    <view class="fill">
+      <view>第 {{item.team}} 队 {{item.won ? '★' : ''}} {{unlimited ? (item.remaining ? ' · 剩余 ' + item.remaining + ' 人' : ' · 已淘汰') : ''}}</view>
+      <view class="muted">{{item.members}}</view>
+    </view>
+    <view class="money">{{item.total}}</view>
+  </view>
+</template>
+
+<view wx:if="{{sheet}}" class="mask" bindtap="closeSheet">
+  <view class="paper sheet" catchtap="noop">
+    <button class="close" bindtap="closeSheet" aria-label="关闭">×</button>
+    <block wx:if="{{sheet === 'audio'}}">
+      <view class="heading">声音设置</view>
+      <view class="between"><view>背景音乐</view><switch checked="{{sound.music}}" color="#00aa99" data-pref="music" bindchange="setAudio" /></view>
+      <view class="muted">音乐音量 · {{sound.volume}}%</view>
+      <slider value="{{sound.volume}}" activeColor="#00958b" disabled="{{!sound.music}}" data-pref="volume" bindchange="setAudio" />
+      <view class="between"><view>游戏音效</view><switch checked="{{sound.effects}}" color="#00aa99" data-pref="effects" bindchange="setAudio" /></view>
+    </block>
+    <block wx:elif="{{sheet === 'server'}}">
+      <view class="heading">服务器设置</view>
+      <view class="muted">请输入可信服务器的完整地址。留空即可恢复默认。好友需使用同一服务器。</view>
+      <input class="field" value="{{draft}}" bindinput="editServer" bindconfirm="saveServer" placeholder="https://game.example.com" />
+      <button class="primary big" bindtap="saveServer">保存地址</button>
+    </block>
+    <block wx:elif="{{sheet === 'help'}}">
+      <view class="heading">游戏规则</view>
+      <scroll-view scroll-y="{{true}}" class="rules">
+        <view class="rule">准备出航</view>
+        <view>2–6 人、2–6 队。房主可以添加机器人、调整队伍和轮数。每人初始现金 12,000，每步限时 30 秒，超时由机器人代行。</view>
+        <view class="rule">掷骰与用卡</view>
+        <view>掷骰前最多使用一张卡，点手牌可查看说明和目标。领航卡可选骰点，浮标卡拦停下一名途经的对手。抛锚后下一回合只走一步，可用清障卡解除。</view>
+        <view class="rule">沿途停靠</view>
+        <view>顺时针移动，经过起点获得 2,000 和一张牌。精准停在起点或补给站时可购买一张卡，补给站还会免费发卡。银行发放 1,500，公园提供护盾，漂流瓶触发随机事件。手牌上限五张。</view>
+        <view class="rule">购买与升级</view>
+        <view>己方地产可按原价的一半升级，最高三级。队友互免租金。现金不足以支付费用时破产并释放地产。</view>
+        <view class="rule">小地产与大地产</view>
+        <view>小地产依次建成小屋、别墅、公寓，同街区两块地产属于同队时租金加成 25%。大地产可选高租旅馆、发卡船厂或分红集市。停在自己名下的大地产可付费改建，保留等级。</view>
+        <view class="rule">胜利条件</view>
+        <view>队伍中只要还有一人未破产，就能继续比赛。其他队伍的成员全部破产时，最后一支队伍获胜。</view>
+        <view class="rule">轮数设置</view>
+        <view>默认 20 轮，房主可改为 10 轮、30 轮或无限。限轮比赛到达轮数上限时比较队伍总资产，计入现金、购地和升级投入，同分并列获胜。无限模式只按破产淘汰决定胜负。</view>
+      </scroll-view>
+    </block>
+    <block wx:elif="{{sheet === 'avatar'}}">
+      <view class="heading">选择角色</view>
+      <view class="between faces">
+        <button wx:for="{{room.faces}}" wx:key="index" class="face {{room.self.avatar === item.index ? 'selected' : ''}}" data-index="{{item.index}}" bindtap="chooseAvatar" disabled="{{item.taken || busy}}" aria-label="{{item.name}}">
+          <image class="portrait" src="{{item.image}}" />
+        </button>
+      </view>
+      <view class="muted">同一房间的角色不能重复。</view>
+    </block>
+    <block wx:elif="{{sheet === 'tile'}}">
+      <view class="heading">{{room.tiles[selection].name}} · {{room.tiles[selection].property || room.tiles[selection].label}}</view>
+      <block wx:if="{{room.tiles[selection].size}}">
+        <view class="row">
+          <template is="icon" data="{{image:room.tiles[selection].sprite}}" />
+          {{room.tiles[selection].district || '商业项目'}} · {{room.tiles[selection].building}}
+        </view>
+        <view wx:if="{{room.tiles[selection].bonus}}" class="teal">同街连锁 · 租金加成 {{room.tiles[selection].bonus}}%</view>
+        <view wx:if="{{!room.tiles[selection].large}}">各级租金 {{room.tiles[selection].rates}}</view>
+        <view wx:for="{{room.tiles[selection].plans}}" wx:key="id" class="offer">
+          <view>{{item.chosen ? '✓ ' : ''}}{{item.name}} · {{item.rates}}</view>
+          <view class="muted">{{item.description}}</view>
+        </view>
+      </block>
+      <view wx:if="{{room.tiles[selection].barrierTeam}}" class="teal">第 {{room.tiles[selection].barrierTeam}} 队的浮标</view>
+      <view>{{room.tiles[selection].detail}}</view>
+      <view wx:if="{{room.tiles[selection].price}}" class="muted">地价 {{room.tiles[selection].price}} · 每次升级 {{room.tiles[selection].upgrade}}</view>
+      <view wx:if="{{room.tiles[selection].visitors}}" class="muted">停靠玩家 · {{room.tiles[selection].visitors}}</view>
+    </block>
+    <block wx:elif="{{sheet === 'player'}}">
+      <view class="heading">{{room.players[selection].name}}</view>
+      <view>第 {{room.players[selection].team}} 队 · {{room.players[selection].status}} {{room.players[selection].out ? ' · 已破产' : ''}}</view>
+      <view>现金 {{room.players[selection].balance}} · 总资产 {{room.players[selection].total}}</view>
+      <view>手牌 {{room.players[selection].cardCount}} 张 · {{room.players[selection].shield ? '护盾生效中' : '无护盾'}} {{room.players[selection].anchored ? ' · 抛锚' : ''}}</view>
+    </block>
+    <block wx:elif="{{sheet === 'hand'}}">
+      <view class="heading row"><template is="icon" data="{{image:room.hand[selection].sprite}}" />{{room.hand[selection].name}}</view>
+      <view>{{room.hand[selection].description}}</view>
+      <view wx:if="{{room.hand[selection].options.length}}">
+        <view class="rule">{{room.hand[selection].targetLabel}}</view>
+        <scroll-view scroll-y="{{true}}" class="targets">
+          <view class="option-grid">
+            <button wx:for="{{room.hand[selection].options}}" wx:key="value" data-index="{{index}}" class="option {{targetIndex === index ? 'picked' : ''}}" bindtap="chooseTarget">{{item.label}}</button>
+          </view>
+        </scroll-view>
+      </view>
+      <button class="primary big" data-type="card" data-card="{{room.hand[selection].card}}" data-turn="{{room.turn}}" bindtap="action" disabled="{{!room.hand[selection].available || (room.hand[selection].target !== 'none' && targetIndex < 0) || busy || offline}}">{{room.hand[selection].reason || '使用手牌'}}</button>
+    </block>
+    <block wx:elif="{{sheet === 'plans' || sheet === 'rebuild'}}">
+      <view class="heading">{{room.spot.name}} · {{sheet === 'plans' ? '购地选建' : '保级改建'}}</view>
+      <view class="muted">各级租金由低到高排列，选定项目后立即生效。</view>
+      <view wx:for="{{room.spot.plans}}" wx:key="id" class="offer between">
+        <view class="fill">
+          <view class="plan-name">{{item.name}}</view>
+          <view class="muted">{{item.description}}</view>
+          <view class="teal">{{item.rates}}</view>
+        </view>
+        <button class="secondary" data-type="{{sheet === 'plans' ? 'buy' : 'rebuild'}}" data-turn="{{room.turn}}" data-building="{{item.id}}" bindtap="action" disabled="{{item.chosen || busy || offline}}">{{item.chosen ? '当前' : sheet === 'plans' ? '建 ' + room.buyCost : '改 ' + room.spot.rebuild}}</button>
+      </view>
+    </block>
+    <block wx:elif="{{sheet === 'shop'}}">
+      <view class="heading">道具商店 · 限购一张</view>
+      <view>现金 {{room.self.balance}} · 手牌 {{room.hand.length}} / 5</view>
+      <scroll-view class="rules" scroll-y="{{true}}">
+        <view wx:for="{{room.catalog}}" wx:key="id" class="offer between">
+          <template is="icon" data="{{image:item.sprite}}" />
+          <view class="fill">
+            <view class="plan-name">{{item.name}} · {{item.price}}</view>
+            <view class="muted">{{item.description}}</view>
+          </view>
+          <button class="secondary" data-type="shop" data-turn="{{room.turn}}" data-card="{{item.id}}" bindtap="action" disabled="{{!!item.unavailable || busy || offline}}">{{item.unavailable || '购买'}}</button>
+        </view>
+      </scroll-view>
+    </block>
+    <block wx:elif="{{sheet === 'scores'}}">
+      <view class="heading">{{room.unlimited ? '无限模式 · 剩余 ' + room.teamsInPlay + ' 队' : '队伍总资产'}}</view>
+      <view wx:if="{{room.unlimited}}" class="muted">资产仅供参考，全队破产才会被淘汰。</view>
+      <template is="ranking" data="{{scores: room.scores, unlimited:room.unlimited}}" />
+    </block>
+    <block wx:elif="{{sheet === 'logs'}}">
+      <view class="heading">航海日志</view>
+      <scroll-view scroll-y="{{true}}" class="rules">
+        <view wx:for="{{room.logs}}" wx:key="id" class="log">{{item.text}}</view>
+      </scroll-view>
+    </block>
+  </view>
+</view>

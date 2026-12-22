@@ -1,0 +1,27 @@
+{
+  "name": "tide-native",
+  "version": "2.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "android": "node build.mjs android",
+    "ios": "node build.mjs ios",
+    "windows": "node build.mjs windows",
+    "smoke:windows": "node smoke.mjs",
+    "simulator": "npm run ios && xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -derivedDataPath dist/simulator CODE_SIGNING_ALLOWED=NO build"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.7.1",
+    "@capacitor/core": "8.7.1",
+    "@capacitor/ios": "8.7.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.7.1",
+    "@electron/fuses": "2.1.3",
+    "@electron/packager": "20.3.1",
+    "sharp": "^0.34.5"
+  }
+}

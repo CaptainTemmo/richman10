@@ -1,0 +1,7 @@
+{
+  "name":"tide-3d-bundle",
+  "type":"module",
+  "private":true,
+  "scripts":{"build":"node build.js"},
+  "devDependencies":{"three":"0.180.0","esbuild":"0.25.11"}
+}

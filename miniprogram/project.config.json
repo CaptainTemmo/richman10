@@ -1,0 +1,20 @@
+{
+  "description": "晴湾群岛多人联机地产棋",
+  "appid": "touristappid",
+  "projectname": "tide-tycoon",
+  "compileType": "miniprogram",
+  "miniprogramRoot": "./",
+  "setting": {
+    "es6": true,
+    "minified": true,
+    "urlCheck": true
+  },
+  "packOptions": {
+    "ignore": [
+      { "type": "folder", "value": "tests" },
+      { "type": "file", "value": "README.md" },
+      { "type": "file", "value": "package.json" },
+      { "type": "file", "value": ".gitignore" }
+    ]
+  }
+}

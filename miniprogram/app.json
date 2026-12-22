@@ -1,0 +1,13 @@
+{
+  "pages": ["pages/game/index"],
+  "window": {
+    "navigationBarTitleText": "潮汐大亨",
+    "navigationBarTextStyle": "black",
+    "navigationBarBackgroundColor": "#bdf1fb",
+    "backgroundColor": "#bdf1fb",
+    "backgroundTextStyle": "dark"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "networkTimeout": { "request": 25000 }
+}
